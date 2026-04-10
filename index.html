@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sudoku">
+<meta name="theme-color" content="#0d0f14">
+<title>SUDOKU</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-512.png">
+<style>
+/* ── POLICES EMBARQUÉES (subset latin, pas de Google Fonts) ─────── */
+@font-face {
+  font-family: 'GameFont';
+  font-style: normal;
+  font-weight: 700;
+  src: local('Impact'), local('Anton'), local('Arial Black');
+}
+
+:root {
+  --bg:         #0d0f14;
+  --surface:    #161b26;
+  --border:     #2a3045;
+  --box-border: #4a90d9;
+  --accent:     #4a90d9;
+  --accent2:    #f0c040;
+  --given:      #e8eaf0;
+  --user-ok:    #7ecfff;
+  --error:      #ff4455;
+  --selected-bg:#1e2d4a;
+  --highlight:  #1a2538;
+  --text-dim:   #4a5570;
+  --success:    #3dcf8e;
+  --btn-bg:     #1e2535;
+  --btn-hover:  #2a3550;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--given);
+  font-family: 'JetBrains Mono', 'Courier New', monospace;
+  min-height: 100vh;
+  min-height: -webkit-fill-available;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px 10px 50px;
+  background-image:
+    radial-gradient(ellipse at 20% 10%, rgba(74,144,217,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 90%, rgba(240,192,64,0.04) 0%, transparent 60%);
+  overflow-x: hidden;
+}
+
+header { text-align: center; margin-bottom: 14px; }
+
+h1 {
+  font-family: 'GameFont', Impact, 'Arial Black', sans-serif;
+  font-size: clamp(2.4rem, 9vw, 4rem);
+  letter-spacing: 0.22em;
+  color: var(--accent);
+  text-shadow: 0 0 30px rgba(74,144,217,0.45), 0 2px 0 rgba(0,0,0,0.8);
+  line-height: 1;
+}
+
+.subtitle {
+  font-size: 0.6rem;
+  letter-spacing: 0.35em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+/* OFFLINE BADGE */
+#offline-badge {
+  display: none;
+  background: rgba(255,68,85,0.15);
+  border: 1px solid var(--error);
+  color: var(--error);
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  padding: 4px 12px;
+  border-radius: 20px;
+  margin-bottom: 8px;
+}
+
+/* DIFFICULTY */
+.difficulty { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; justify-content: center; }
+.diff-btn {
+  background: transparent;
+  border: 1.5px solid var(--border);
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 6px 12px;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: all 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.diff-btn.active { border-color: var(--accent2); color: var(--accent2); background: rgba(240,192,64,0.08); }
+.diff-btn:active { transform: scale(0.93); }
+
+/* STATUS BAR */
+.status-bar {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+.status-bar span { color: var(--accent2); font-weight: 700; }
+.errors-count { color: var(--error) !important; }
+
+/* BOARD */
+.board {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  border: 3px solid var(--box-border);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(74,144,217,0.3), 0 8px 40px rgba(0,0,0,0.7), 0 0 60px rgba(74,144,217,0.08);
+  width: min(430px, 96vw);
+  height: min(430px, 96vw);
+  touch-action: manipulation;
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-size: clamp(1rem, 3.8vw, 1.45rem);
+  font-weight: 700;
+  font-family: inherit;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.08s;
+}
+
+.cell[data-col="3"], .cell[data-col="6"] { border-left: 2.5px solid var(--box-border); }
+.cell[data-row="3"], .cell[data-row="6"] { border-top: 2.5px solid var(--box-border); }
+
+.cell.given  { color: var(--given); background: #181e2c; }
+.cell.user-ok { color: var(--user-ok); }
+.cell.error  { color: var(--error); background: rgba(255,68,85,0.12) !important; animation: shake 0.3s ease; }
+
+@keyframes shake {
+  0%,100% { transform: translateX(0); }
+  20% { transform: translateX(-3px); }
+  40% { transform: translateX(3px); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
+
+.cell.selected    { background: var(--selected-bg) !important; outline: 2px solid var(--accent); outline-offset: -2px; z-index: 2; }
+.cell.highlight   { background: var(--highlight); }
+.cell.same-number { background: rgba(74,144,217,0.1); }
+.cell:active:not(.given) { background: #253050 !important; }
+
+/* Notes */
+.cell .notes {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  grid-template-rows: repeat(3,1fr);
+  position: absolute;
+  inset: 1px;
+}
+.note-digit {
+  display: flex; align-items: center; justify-content: center;
+  font-size: clamp(0.34rem, 0.95vw, 0.46rem);
+  color: var(--accent); opacity: 0.75; font-weight: 400;
+}
+
+/* NUMPAD */
+.numpad {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 7px;
+  margin-top: 12px;
+  width: min(430px, 96vw);
+}
+.num-btn {
+  background: var(--btn-bg);
+  border: 1.5px solid var(--border);
+  color: var(--given);
+  font-family: inherit;
+  font-size: clamp(1rem, 3.5vw, 1.35rem);
+  font-weight: 700;
+  padding: 13px 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.1s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.num-btn:active { transform: scale(0.92); background: var(--btn-hover); }
+.num-btn.erase-btn { font-size: 0.95rem; color: var(--error); border-color: rgba(255,68,85,0.3); }
+.num-btn.note-btn {
+  font-size: 0.55rem; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--accent); border-color: rgba(74,144,217,0.3); padding: 9px 0;
+}
+.num-btn.note-btn.active { background: rgba(74,144,217,0.15); border-color: var(--accent); color: var(--accent2); }
+
+/* CONTROLS */
+.controls { display: flex; gap: 8px; margin-top: 10px; width: min(430px, 96vw); }
+.ctrl-btn {
+  flex: 1;
+  background: var(--btn-bg);
+  border: 1.5px solid var(--border);
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 10px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.1s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.ctrl-btn:active { transform: scale(0.94); }
+.ctrl-btn.new-game-btn { border-color: rgba(61,207,142,0.4); color: var(--success); }
+
+/* WIN OVERLAY */
+.win-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.87); z-index: 100;
+  flex-direction: column; align-items: center; justify-content: center;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.win-overlay.show { display: flex; }
+.win-box {
+  background: var(--surface);
+  border: 2px solid var(--success);
+  border-radius: 12px;
+  padding: 36px 44px;
+  text-align: center;
+  box-shadow: 0 0 60px rgba(61,207,142,0.25);
+  animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  max-width: 90vw;
+}
+@keyframes popIn { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.win-title {
+  font-family: 'GameFont', Impact, sans-serif;
+  font-size: 3rem; color: var(--success); letter-spacing: 0.2em;
+  text-shadow: 0 0 30px rgba(61,207,142,0.5);
+}
+.win-sub { color: var(--text-dim); font-size: 0.65rem; letter-spacing: 0.15em; margin: 8px 0 20px; }
+.win-stats { color: var(--given); font-size: 0.7rem; margin-bottom: 20px; line-height: 1.8; }
+.win-stats strong { color: var(--accent2); }
+
+/* INSTALL PROMPT */
+#install-bar {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  background: rgba(74,144,217,0.1);
+  border: 1px solid rgba(74,144,217,0.4);
+  border-radius: 8px;
+  padding: 8px 14px;
+  margin-bottom: 10px;
+  font-size: 0.62rem;
+  letter-spacing: 0.05em;
+  color: var(--given);
+  width: min(430px, 96vw);
+}
+#install-bar button {
+  background: var(--accent); border: none; color: #fff;
+  font-family: inherit; font-size: 0.6rem; font-weight: 700;
+  padding: 5px 12px; border-radius: 4px; cursor: pointer; white-space: nowrap;
+  letter-spacing: 0.08em;
+}
+#install-bar .close-install { background: transparent; color: var(--text-dim); padding: 5px; margin-left: auto; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SUDOKU</h1>
+  <div class="subtitle">Jeu de logique numérique</div>
+</header>
+
+<div id="offline-badge">📵 Hors ligne — fonctionne quand même !</div>
+
+<div id="install-bar">
+  📲 Installer l'appli sur l'écran d'accueil
+  <button id="install-btn">Installer</button>
+  <button class="close-install" id="close-install-btn">✕</button>
+</div>
+
+<div class="difficulty">
+  <button class="diff-btn" data-diff="easy">Facile</button>
+  <button class="diff-btn active" data-diff="medium">Moyen</button>
+  <button class="diff-btn" data-diff="hard">Difficile</button>
+  <button class="diff-btn" data-diff="expert">Expert</button>
+</div>
+
+<div class="status-bar">
+  <div>⏱ <span id="timer-display">00:00</span></div>
+  <div>Erreurs&nbsp;<span class="errors-count" id="err-count">0</span></div>
+  <div>Vides&nbsp;<span id="empty-count">—</span></div>
+</div>
+
+<div class="board" id="board"></div>
+
+<div class="numpad" id="numpad">
+  <button class="num-btn" data-n="1">1</button>
+  <button class="num-btn" data-n="2">2</button>
+  <button class="num-btn" data-n="3">3</button>
+  <button class="num-btn" data-n="4">4</button>
+  <button class="num-btn" data-n="5">5</button>
+  <button class="num-btn" data-n="6">6</button>
+  <button class="num-btn" data-n="7">7</button>
+  <button class="num-btn" data-n="8">8</button>
+  <button class="num-btn" data-n="9">9</button>
+  <button class="num-btn erase-btn" data-n="0">⌫</button>
+  <button class="num-btn note-btn" id="note-toggle">✎ Notes</button>
+</div>
+
+<div class="controls">
+  <button class="ctrl-btn" id="undo-btn">↩ Annuler</button>
+  <button class="ctrl-btn" id="hint-btn">💡 Indice (3)</button>
+  <button class="ctrl-btn new-game-btn" id="new-game-btn">⟳ Nouvelle</button>
+</div>
+
+<div class="win-overlay" id="win-overlay">
+  <div class="win-box">
+    <div class="win-title">BRAVO !</div>
+    <div class="win-sub">Grille complétée avec succès</div>
+    <div class="win-stats" id="win-stats"></div>
+    <button class="ctrl-btn new-game-btn" style="width:100%;padding:14px;font-size:0.7rem;" id="win-new-btn">⟳ Rejouer</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// SERVICE WORKER REGISTRATION
+// ═══════════════════════════════════════════════════════════════
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js')
+      .then(() => console.log('SW enregistré'))
+      .catch(e => console.warn('SW erreur:', e));
+  });
+}
+
+// OFFLINE BADGE
+window.addEventListener('online',  () => document.getElementById('offline-badge').style.display = 'none');
+window.addEventListener('offline', () => document.getElementById('offline-badge').style.display = 'block');
+if (!navigator.onLine) document.getElementById('offline-badge').style.display = 'block';
+
+// INSTALL PROMPT (Android Chrome)
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-bar').style.display = 'flex';
+});
+document.getElementById('install-btn').addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  document.getElementById('install-bar').style.display = 'none';
+});
+document.getElementById('close-install-btn').addEventListener('click', () => {
+  document.getElementById('install-bar').style.display = 'none';
+});
+
+// ═══════════════════════════════════════════════════════════════
+// SUDOKU ENGINE
+// ═══════════════════════════════════════════════════════════════
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function isValid(board, row, col, num) {
+  for (let i = 0; i < 9; i++) {
+    if (board[row][i] === num || board[i][col] === num) return false;
+  }
+  const br = Math.floor(row/3)*3, bc = Math.floor(col/3)*3;
+  for (let r = br; r < br+3; r++)
+    for (let c = bc; c < bc+3; c++)
+      if (board[r][c] === num) return false;
+  return true;
+}
+
+function generateSolution() {
+  const board = Array.from({length:9}, () => Array(9).fill(0));
+  (function fill(pos) {
+    if (pos === 81) return true;
+    const row = Math.floor(pos/9), col = pos%9;
+    for (const n of shuffle([1,2,3,4,5,6,7,8,9])) {
+      if (isValid(board, row, col, n)) {
+        board[row][col] = n;
+        if (fill(pos+1)) return true;
+        board[row][col] = 0;
+      }
+    }
+    return false;
+  })(0);
+  return board;
+}
+
+function countSolutions(board, limit=2) {
+  let count = 0;
+  (function solve(pos) {
+    if (count >= limit) return;
+    if (pos === 81) { count++; return; }
+    const row = Math.floor(pos/9), col = pos%9;
+    if (board[row][col] !== 0) { solve(pos+1); return; }
+    for (let n=1; n<=9; n++) {
+      if (isValid(board, row, col, n)) {
+        board[row][col] = n;
+        solve(pos+1);
+        board[row][col] = 0;
+        if (count >= limit) return;
+      }
+    }
+  })(0);
+  return count;
+}
+
+function createPuzzle(solution, clues) {
+  const puzzle = solution.map(r => [...r]);
+  let removed = 0;
+  for (const idx of shuffle(Array.from({length:81}, (_,i)=>i))) {
+    if (removed >= 81 - clues) break;
+    const r = Math.floor(idx/9), c = idx%9;
+    const backup = puzzle[r][c];
+    puzzle[r][c] = 0;
+    if (countSolutions(puzzle.map(row=>[...row])) !== 1) puzzle[r][c] = backup;
+    else removed++;
+  }
+  return puzzle;
+}
+
+const DIFFICULTY = { easy:36, medium:30, hard:25, expert:22 };
+
+// ═══════════════════════════════════════════════════════════════
+// APP STATE
+// ═══════════════════════════════════════════════════════════════
+let solution, puzzle, userGrid, notes;
+let selected = null, errors = 0, noteMode = false;
+let history = [], hints = 3;
+let timerInterval, startTime, elapsed = 0;
+let difficulty = 'medium';
+
+function deepCopy(g) { return g.map(r => [...r]); }
+function deepCopyNotes(n) { return n.map(r => r.map(c => new Set(c))); }
+
+// ═══════════════════════════════════════════════════════════════
+// LOCALSTORAGE SAVE / RESTORE
+// ═══════════════════════════════════════════════════════════════
+function saveGame() {
+  try {
+    const notesArr = notes.map(r => r.map(c => [...c]));
+    localStorage.setItem('sudoku_save', JSON.stringify({
+      solution, puzzle, userGrid, notesArr,
+      errors, elapsed, hints, difficulty,
+      startOffset: Date.now() - startTime
+    }));
+  } catch(e) {}
+}
+
+function loadGame() {
+  try {
+    const raw = localStorage.getItem('sudoku_save');
+    if (!raw) return false;
+    const s = JSON.parse(raw);
+    solution  = s.solution;
+    puzzle    = s.puzzle;
+    userGrid  = s.userGrid;
+    notes     = s.notesArr.map(r => r.map(c => new Set(c)));
+    errors    = s.errors;
+    elapsed   = s.elapsed;
+    hints     = s.hints;
+    difficulty = s.difficulty || 'medium';
+    startTime = Date.now() - (s.startOffset || 0);
+    // sync difficulty buttons
+    document.querySelectorAll('.diff-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.diff === difficulty);
+    });
+    return true;
+  } catch(e) { return false; }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// GAME INIT
+// ═══════════════════════════════════════════════════════════════
+function initGame(forceNew=true) {
+  if (forceNew || !loadGame()) {
+    solution  = generateSolution();
+    puzzle    = createPuzzle(solution, DIFFICULTY[difficulty]);
+    userGrid  = deepCopy(puzzle);
+    notes     = Array.from({length:9}, () => Array.from({length:9}, () => new Set()));
+    errors = 0; elapsed = 0; hints = 3;
+    startTime = Date.now();
+  }
+  history = []; selected = null; noteMode = false;
+  clearInterval(timerInterval);
+  timerInterval = setInterval(() => { updateTimer(); saveGame(); }, 1000);
+  document.getElementById('note-toggle').classList.remove('active');
+  document.getElementById('hint-btn').textContent = `💡 Indice (${hints})`;
+  document.getElementById('win-overlay').classList.remove('show');
+  renderBoard();
+  updateStatus();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TIMER
+// ═══════════════════════════════════════════════════════════════
+function updateTimer() {
+  elapsed = Math.floor((Date.now() - startTime) / 1000);
+  const m = String(Math.floor(elapsed/60)).padStart(2,'0');
+  const s = String(elapsed%60).padStart(2,'0');
+  document.getElementById('timer-display').textContent = `${m}:${s}`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════════════════════
+function renderBoard() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  for (let r=0; r<9; r++) {
+    for (let c=0; c<9; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.row = r; cell.dataset.col = c;
+      const isGiven = puzzle[r][c] !== 0;
+      if (isGiven) {
+        cell.classList.add('given');
+        cell.textContent = puzzle[r][c];
+      } else if (userGrid[r][c] !== 0) {
+        cell.classList.add(userGrid[r][c] === solution[r][c] ? 'user-ok' : 'error');
+        cell.textContent = userGrid[r][c];
+      } else if (notes[r][c].size > 0) {
+        const nd = document.createElement('div');
+        nd.className = 'notes';
+        for (let d=1; d<=9; d++) {
+          const n = document.createElement('div');
+          n.className = 'note-digit';
+          n.textContent = notes[r][c].has(d) ? d : '';
+          nd.appendChild(n);
+        }
+        cell.appendChild(nd);
+      }
+      cell.addEventListener('click', () => selectCell(r, c));
+      board.appendChild(cell);
+    }
+  }
+  highlightSelected();
+}
+
+function selectCell(r, c) {
+  selected = {r, c};
+  highlightSelected();
+}
+
+function highlightSelected() {
+  document.querySelectorAll('.cell').forEach(cell => {
+    cell.classList.remove('selected','highlight','same-number');
+    if (!selected) return;
+    const {r, c} = selected;
+    const cr = +cell.dataset.row, cc = +cell.dataset.col;
+    const selNum = userGrid[r][c] || puzzle[r][c];
+    const cellNum = puzzle[cr][cc] || userGrid[cr][cc];
+    if (cr===r && cc===c) cell.classList.add('selected');
+    else if (cr===r || cc===c || (Math.floor(cr/3)===Math.floor(r/3) && Math.floor(cc/3)===Math.floor(c/3)))
+      cell.classList.add('highlight');
+    if (selNum && cellNum===selNum) cell.classList.add('same-number');
+  });
+}
+
+function updateStatus() {
+  document.getElementById('err-count').textContent = errors;
+  let empty = 0;
+  for (let r=0;r<9;r++) for(let c=0;c<9;c++)
+    if (puzzle[r][c]===0 && userGrid[r][c]===0) empty++;
+  document.getElementById('empty-count').textContent = empty;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// INPUT
+// ═══════════════════════════════════════════════════════════════
+function inputNumber(n) {
+  if (!selected) return;
+  const {r, c} = selected;
+  if (puzzle[r][c] !== 0) return;
+
+  if (noteMode && n !== 0) {
+    history.push({type:'note', r, c, prev: new Set(notes[r][c])});
+    notes[r][c].has(n) ? notes[r][c].delete(n) : notes[r][c].add(n);
+    renderBoard(); saveGame(); return;
+  }
+
+  history.push({type:'digit', r, c, prev: userGrid[r][c], prevNotes: deepCopyNotes(notes)});
+  if (n === 0) {
+    userGrid[r][c] = 0; notes[r][c].clear();
+  } else {
+    const wasError = userGrid[r][c] !== 0 && userGrid[r][c] !== solution[r][c];
+    userGrid[r][c] = n;
+    if (n !== solution[r][c]) { if (!wasError) errors++; }
+    else {
+      for (let i=0;i<9;i++) { notes[r][i].delete(n); notes[i][c].delete(n); }
+      const br=Math.floor(r/3)*3, bc=Math.floor(c/3)*3;
+      for (let rr=br;rr<br+3;rr++) for(let cc=bc;cc<bc+3;cc++) notes[rr][cc].delete(n);
+    }
+  }
+  renderBoard(); updateStatus(); saveGame(); checkWin();
+}
+
+function undoLast() {
+  if (!history.length) return;
+  const h = history.pop();
+  if (h.type==='digit') { userGrid[h.r][h.c]=h.prev; notes=h.prevNotes; }
+  else notes[h.r][h.c]=h.prev;
+  renderBoard(); updateStatus(); saveGame();
+}
+
+function giveHint() {
+  if (hints <= 0) return;
+  const empties = [];
+  for (let r=0;r<9;r++) for(let c=0;c<9;c++)
+    if (puzzle[r][c]===0 && userGrid[r][c]!==solution[r][c]) empties.push({r,c});
+  if (!empties.length) return;
+  const {r,c} = empties[Math.floor(Math.random()*empties.length)];
+  history.push({type:'digit', r, c, prev:userGrid[r][c], prevNotes:deepCopyNotes(notes)});
+  userGrid[r][c] = solution[r][c]; notes[r][c].clear();
+  hints--; selected={r,c};
+  document.getElementById('hint-btn').textContent = `💡 Indice (${hints})`;
+  renderBoard(); updateStatus(); saveGame(); checkWin();
+}
+
+function checkWin() {
+  for (let r=0;r<9;r++) for(let c=0;c<9;c++)
+    if (userGrid[r][c] !== solution[r][c]) return;
+  clearInterval(timerInterval);
+  localStorage.removeItem('sudoku_save');
+  const m = String(Math.floor(elapsed/60)).padStart(2,'0');
+  const s = String(elapsed%60).padStart(2,'0');
+  document.getElementById('win-stats').innerHTML =
+    `Temps : <strong>${m}:${s}</strong><br>Erreurs : <strong>${errors}</strong><br>Difficulté : <strong>${difficulty}</strong>`;
+  setTimeout(() => document.getElementById('win-overlay').classList.add('show'), 500);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// KEYBOARD
+// ═══════════════════════════════════════════════════════════════
+document.addEventListener('keydown', e => {
+  if (!selected) return;
+  const {r,c} = selected;
+  if (e.key>='1' && e.key<='9') { inputNumber(+e.key); return; }
+  if (e.key==='0'||e.key==='Backspace'||e.key==='Delete') { inputNumber(0); return; }
+  if (e.key==='n'||e.key==='N') { toggleNote(); return; }
+  if (e.key==='z'&&(e.ctrlKey||e.metaKey)) { undoLast(); return; }
+  const moves={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
+  if (moves[e.key]) {
+    e.preventDefault();
+    const [dr,dc]=moves[e.key];
+    selected={r:Math.max(0,Math.min(8,r+dr)), c:Math.max(0,Math.min(8,c+dc))};
+    highlightSelected();
+  }
+});
+
+// NUMPAD
+document.getElementById('numpad').addEventListener('click', e => {
+  const btn = e.target.closest('[data-n]');
+  if (btn) inputNumber(+btn.dataset.n);
+});
+
+function toggleNote() {
+  noteMode = !noteMode;
+  document.getElementById('note-toggle').classList.toggle('active', noteMode);
+}
+document.getElementById('note-toggle').addEventListener('click', toggleNote);
+document.getElementById('undo-btn').addEventListener('click', undoLast);
+document.getElementById('hint-btn').addEventListener('click', giveHint);
+document.getElementById('new-game-btn').addEventListener('click', () => initGame(true));
+document.getElementById('win-new-btn').addEventListener('click', () => initGame(true));
+
+document.querySelectorAll('.diff-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    difficulty = btn.dataset.diff;
+    initGame(true);
+  });
+});
+
+// SAVE on page hide (Android back / browser close)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveGame();
+});
+
+// ═══════════════════════════════════════════════════════════════
+// START — reprendre la partie sauvegardée si elle existe
+// ═══════════════════════════════════════════════════════════════
+initGame(false);
+</script>
+</body>
+</html>
